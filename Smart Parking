@@ -1,0 +1,420 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.*;
+import java.time.LocalDate;
+import java.io.File;
+import javax.swing.border.EmptyBorder;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+
+public class SmartParkingFinal extends JFrame {
+
+    HashMap<String, String> users = new HashMap<>();
+    ArrayList<String> history = new ArrayList<>();
+    ArrayList<Slot> slots = new ArrayList<>();
+
+    // ----------------- SLOT CLASS -----------------
+    class Slot {
+        int id;
+        boolean booked = false;
+        ArrayList<int[]> timings = new ArrayList<>();
+
+        Slot(int id) {
+            this.id = id;
+        }
+    }
+
+    // ----------------- CONSTRUCTOR -----------------
+    public SmartParkingFinal() {
+        setTitle("Smart Parking System");
+        setSize(450, 350);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        createSlots();
+        showMainMenu();
+    }
+
+    // ----------------- CREATE 150 SLOTS -----------------
+    void createSlots() {
+        slots.clear();
+
+        for (int i = 1; i <= 150; i++) {
+            slots.add(new Slot(i));
+        }
+    }
+
+    // ----------------- MAIN MENU -----------------
+    void showMainMenu() {
+
+        getContentPane().removeAll();
+
+        setLayout(new GridLayout(3, 1, 10, 10));
+
+        JButton loginBtn = new JButton("Login");
+        JButton registerBtn = new JButton("Register");
+        JButton exitBtn = new JButton("Exit");
+
+        loginBtn.addActionListener(e -> login());
+        registerBtn.addActionListener(e -> register());
+        exitBtn.addActionListener(e -> System.exit(0));
+
+        add(loginBtn);
+        add(registerBtn);
+        add(exitBtn);
+
+        revalidate();
+        repaint();
+    }
+
+    // ----------------- REGISTER -----------------
+    void register() {
+
+        JTextField userF = new JTextField();
+        JPasswordField passF = new JPasswordField();
+
+        Object[] inputs = {
+                "Enter Username:", userF,
+                "Enter Password:", passF
+        };
+
+        int res = JOptionPane.showConfirmDialog(
+                this,
+                inputs,
+                "Register",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (res == JOptionPane.OK_OPTION) {
+
+            String u = userF.getText().trim();
+            String p = new String(passF.getPassword()).trim();
+
+            if (u.isEmpty() || p.isEmpty()) {
+                showPopup("❌ Username & Password required");
+                return;
+            }
+
+            users.put(u, p);
+
+            showPopup("✅ Registration Successful!");
+        }
+    }
+
+    // ----------------- LOGIN -----------------
+    void login() {
+
+        JTextField userF = new JTextField();
+        JPasswordField passF = new JPasswordField();
+
+        Object[] inputs = {
+                "Enter Username:", userF,
+                "Enter Password:", passF
+        };
+
+        int res = JOptionPane.showConfirmDialog(
+                this,
+                inputs,
+                "Login",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (res == JOptionPane.OK_OPTION) {
+
+            String u = userF.getText().trim();
+            String p = new String(passF.getPassword()).trim();
+
+            if (!users.containsKey(u) || !users.get(u).equals(p)) {
+                showPopup("❌ Invalid Login!");
+                return;
+            }
+
+            showParkingMenu(u);
+        }
+    }
+
+    // ----------------- DASHBOARD -----------------
+    void showParkingMenu(String username) {
+
+        getContentPane().removeAll();
+
+        setLayout(new GridLayout(4, 1, 10, 10));
+
+        JButton book = new JButton("Book Slot");
+        JButton available = new JButton("Show Available Slots");
+        JButton view = new JButton("View History");
+        JButton logout = new JButton("Logout");
+
+        book.addActionListener(e -> bookingForm(username));
+        available.addActionListener(e -> showAvailableSlots());
+        view.addActionListener(e -> showHistory());
+        logout.addActionListener(e -> showMainMenu());
+
+        add(book);
+        add(available);
+        add(view);
+        add(logout);
+
+        revalidate();
+        repaint();
+    }
+    // ---------------- AVAILABLE SLOTS ----------------
+    void showAvailableSlots() {
+
+        JTextArea area = new JTextArea();
+        area.setEditable(false);
+
+        for (Slot s : slots) {
+            if (!s.booked) {
+                area.append("Slot " + s.id + "\n");
+            }
+        }
+
+        JScrollPane scroll = new JScrollPane(area);
+
+        JDialog win = new JDialog(this, "Available Slots", true);
+        win.add(scroll);
+        win.setSize(300, 400);
+        win.setLocationRelativeTo(null);
+        win.setVisible(true);
+    }
+
+    // ---------------- BOOKING FORM ----------------
+    void bookingForm(String username) {
+
+        JTextField startF = new JTextField();
+        JTextField endF = new JTextField();
+
+        String[] vehicles = {
+                "Car",
+                "Two Wheeler",
+                "Cycle"
+        };
+
+        JComboBox<String> vehicleBox = new JComboBox<>(vehicles);
+
+        Object[] form = {
+                "Start Hour (0-23):", startF,
+                "End Hour (0-23):", endF,
+                "Vehicle Type:", vehicleBox
+        };
+
+        int res = JOptionPane.showConfirmDialog(
+                this,
+                form,
+                "Booking",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (res == JOptionPane.OK_OPTION) {
+
+            if (startF.getText().isEmpty() || endF.getText().isEmpty()) {
+                showPopup("❌ Enter start & end hours");
+                return;
+            }
+
+            int st = Integer.parseInt(startF.getText());
+            int et = Integer.parseInt(endF.getText());
+
+            if (st >= et) {
+                showPopup("❌ End hour must be greater!");
+                return;
+            }
+
+            String vehicle = (String) vehicleBox.getSelectedItem();
+
+            choosePayment(username, st, et, vehicle);
+        }
+    }
+
+    // ---------------- PAYMENT ----------------
+    void choosePayment(String username, int st, int et, String vehicle) {
+
+        String[] methods = {
+                "GPay (QR Code)",
+                "Card Payment"
+        };
+
+        String m = (String) JOptionPane.showInputDialog(
+                this,
+                "Select Payment Method",
+                "Payment",
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                methods,
+                methods[0]
+        );
+
+        if (m == null)
+            return;
+
+        if (m.equals("GPay (QR Code)")) {
+            showQR(username, st, et, vehicle);
+        } else {
+            cardPayment(username, st, et, vehicle);
+        }
+    }
+
+    // ---------------- QR PAYMENT ----------------
+    void showQR(String username, int st, int et, String vehicle) {
+
+        try {
+
+            File file = new File(
+                    "C:\\Users\\sakth\\OneDrive\\Desktop\\Java_project\\QR1.png");
+
+            BufferedImage qr = ImageIO.read(file);
+
+            JLabel lbl = new JLabel(new ImageIcon(qr));
+            JLabel msg = new JLabel("Scan using GPay", JLabel.CENTER);
+
+            JPanel p = new JPanel(new BorderLayout());
+            p.add(msg, BorderLayout.NORTH);
+            p.add(lbl, BorderLayout.CENTER);
+
+            JDialog d = new JDialog(this, "GPay QR", true);
+            d.add(p);
+            d.setSize(300, 350);
+            d.setLocationRelativeTo(null);
+            d.setVisible(true);
+
+            generateTicket(username, st, et, vehicle, "GPay");
+
+        } catch (Exception ex) {
+
+            showPopup("QR Load Error!\n" + ex.getMessage());
+        }
+    }
+
+    // ---------------- CARD PAYMENT ----------------
+    void cardPayment(String username, int st, int et, String vehicle) {
+
+        JTextField card = new JTextField();
+        JPasswordField pin = new JPasswordField();
+
+        Object[] form = {
+                "Card Number:", card,
+                "PIN:", pin
+        };
+
+        int res = JOptionPane.showConfirmDialog(
+                this,
+                form,
+                "Card Payment",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (res == JOptionPane.OK_OPTION) {
+            generateTicket(username, st, et, vehicle, "Card");
+        }
+    }
+    // ---------------- TICKET GENERATION ----------------
+    void generateTicket(String username, int st, int et,
+                        String vehicle, String payMethod) {
+
+        Slot selected = null;
+
+        // PREVENT DOUBLE BOOKING
+        for (Slot s : slots) {
+            if (!s.booked && isFree(s, st, et)) {
+                selected = s;
+                break;
+            }
+        }
+
+        if (selected == null) {
+            showPopup("❌ No Slot Available (Double Booking Prevented)");
+            return;
+        }
+
+        selected.booked = true;
+        selected.timings.add(new int[]{st, et});
+
+        int price = switch (vehicle) {
+            case "Car" -> 100;
+            case "Two Wheeler" -> 50;
+            default -> 25;
+        };
+
+        int duration = et - st;
+        int total = duration * price;
+
+        LocalDate date = LocalDate.now();
+
+        String details =
+                "Date: " + date + "\n" +
+                "Slot Number: " + selected.id + "\n" +
+                "Vehicle: " + vehicle + "\n" +
+                "Start Hour: " + st + "\n" +
+                "End Hour: " + et + "\n" +
+                "Duration: " + duration + " hrs\n" +
+                "Payment Mode: " + payMethod + "\n" +
+                "Total Amount: Rs. " + total + "\n" +
+                "Ticket Valid Until: " + et + ":00 hrs\n" +
+                "--------------------------------------\n";
+
+        history.add(details);
+
+        showPopup("✅ Booking Successful!\nTicket Sent to Email.");
+    }
+
+    // ---------------- CHECK FREE SLOT ----------------
+    boolean isFree(Slot s, int st, int et) {
+
+        for (int[] t : s.timings) {
+            if (!(et <= t[0] || st >= t[1])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ---------------- HISTORY ----------------
+    void showHistory() {
+
+        JTextArea area = new JTextArea();
+        area.setEditable(false);
+
+        for (String h : history) {
+            area.append(h + "\n");
+        }
+
+        JDialog d = new JDialog(this, "History", true);
+        d.add(new JScrollPane(area));
+        d.setSize(350, 400);
+        d.setLocationRelativeTo(null);
+        d.setVisible(true);
+    }
+
+    // ---------------- POPUP ----------------
+    void showPopup(String msg) {
+
+        JDialog d = new JDialog(this, "Message", true);
+        d.setLayout(new BorderLayout());
+
+        JLabel l = new JLabel(
+                "<html><h3 style='text-align:center'>" + msg + "</h3></html>",
+                JLabel.CENTER);
+
+        d.add(l, BorderLayout.CENTER);
+
+        d.setSize(300, 150);
+        d.setLocationRelativeTo(null);
+        d.setVisible(true);
+    }
+
+    // ---------------- MAIN METHOD ----------------
+    public static void main(String[] args) {
+
+        SwingUtilities.invokeLater(() -> {
+            SmartParkingFinal app = new SmartParkingFinal();
+            app.setVisible(true);
+        });
+    }
+}
